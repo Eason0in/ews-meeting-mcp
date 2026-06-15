@@ -10,7 +10,7 @@ from .config import EwsConfig, keychain_status, setup_check
 from .datetime_utils import parse_iso_datetime
 from .errors import EwsToolError
 from .ews_client import EwsClient, default_window
-from .meeting import MeetingRequest, build_meeting_preview, render_body_for_format
+from .meeting import MeetingRequest, build_meeting_preview, normalize_recurrence, render_body_for_format
 from .policy import load_policy
 from .scheduler import TimeBlock, overlaps, parse_time_range, suggest_slots
 from .signature import apply_signature, signature_setup_guide
@@ -293,6 +293,7 @@ def ews_create_meeting_preview(
     body_format: str = "html",
     include_signature: bool = True,
     location: str = "",
+    recurrence: dict[str, Any] | None = None,
     client_factory: ClientFactory = default_client_factory,
 ) -> dict[str, Any]:
     arguments = {
@@ -305,6 +306,7 @@ def ews_create_meeting_preview(
         "body_format": body_format,
         "include_signature": include_signature,
         "location": location,
+        "recurrence": recurrence,
     }
     try:
         needs_client = _needs_resolution(attendees) or _rooms_need_resolution(rooms or [])
@@ -329,6 +331,7 @@ def ews_create_meeting_preview(
             body_format,
             location,
             include_signature=include_signature,
+            recurrence=recurrence,
         )
         preview = build_meeting_preview(request, confirmed=False)
         preview["signature"] = signature
@@ -358,6 +361,7 @@ def ews_create_meeting_confirmed(
     body_format: str = "html",
     include_signature: bool = True,
     location: str = "",
+    recurrence: dict[str, Any] | None = None,
     confirmation_id: str = "",
     confirm: bool = False,
     client_factory: ClientFactory = default_client_factory,
@@ -372,6 +376,7 @@ def ews_create_meeting_confirmed(
         "body_format": body_format,
         "include_signature": include_signature,
         "location": location,
+        "recurrence": recurrence,
         "confirmation_id": confirmation_id,
         "confirm": confirm,
     }
@@ -399,6 +404,7 @@ def ews_create_meeting_confirmed(
                 body_format,
                 location,
                 include_signature=include_signature,
+                recurrence=recurrence,
             )
             preview = build_meeting_preview(request, confirmed=False)
             preview["signature"] = signature
@@ -712,6 +718,7 @@ def _meeting_request(
     location: str,
     *,
     include_signature: bool = True,
+    recurrence: dict[str, Any] | None = None,
 ) -> tuple[MeetingRequest, dict[str, Any]]:
     rendered_body = render_body_for_format(body, body_format)
     rendered_body, signature = apply_signature(
@@ -728,6 +735,7 @@ def _meeting_request(
         body=rendered_body,
         body_format=body_format,
         location=location,
+        recurrence=normalize_recurrence(recurrence) if recurrence is not None else None,
     )
     return request, signature
 
