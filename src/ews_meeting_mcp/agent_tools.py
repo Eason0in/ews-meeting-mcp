@@ -780,8 +780,8 @@ def _cancel_warnings(current: dict[str, Any]) -> list[str]:
     warnings = ["Confirmed cancel moves the item to trash and sends meeting cancellations when requested."]
     if _is_recurring_event(current):
         warnings.append("Recurring meeting cancellation is not supported by this first implementation.")
-    if current.get("is_organizer") is False:
-        warnings.append("Only organizer meetings can be cancelled by this tool when organizer status is exposed.")
+    if current.get("is_organizer") is not True:
+        warnings.append("Only meetings where organizer status is explicitly confirmed can be cancelled by this tool.")
     return warnings
 
 

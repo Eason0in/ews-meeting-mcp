@@ -85,7 +85,7 @@ class EwsClient:
         matches: list[dict[str, Any]] = []
         match_limit = max(1, limit)
         for item in items:
-            event = _calendar_event_to_dict(item)
+            event = self._calendar_event_to_dict(item)
             if not _event_matches_filters(
                 event,
                 subject_contains=subject_contains,
@@ -232,11 +232,11 @@ class EwsClient:
 
     def get_calendar_event(self, item_id: str, changekey: str) -> dict[str, Any]:
         item = self._get_calendar_item(item_id, changekey)
-        return _calendar_event_to_dict(item)
+        return self._calendar_event_to_dict(item)
 
     def verify_meeting(self, item_id: str, changekey: str | None = None) -> dict[str, Any]:
         item = self._get_calendar_item(item_id, changekey)
-        event = _calendar_event_to_dict(item)
+        event = self._calendar_event_to_dict(item)
         rooms = [_participant_to_dict(resource) for resource in getattr(item, "resources", []) or []]
         return {
             "status": "found",
@@ -270,7 +270,7 @@ class EwsClient:
         send_meeting_cancellations: bool,
     ) -> dict[str, Any]:
         item = self._get_calendar_item(item_id, changekey)
-        target = _calendar_event_to_dict(item)
+        target = self._calendar_event_to_dict(item)
         item.move_to_trash(
             send_meeting_cancellations=_send_disposition(send_meeting_cancellations),
         )
@@ -298,7 +298,11 @@ class EwsClient:
             update_fields=update_fields,
             send_meeting_invitations=_send_disposition(send_meeting_invitations),
         )
-        return _calendar_event_to_dict(item)
+        return self._calendar_event_to_dict(item)
+
+    def _calendar_event_to_dict(self, item: Any) -> dict[str, Any]:
+        primary_smtp_address = getattr(self.account, "primary_smtp_address", None) or self.config.email
+        return _calendar_event_to_dict(item, primary_smtp_address=str(primary_smtp_address))
 
     def _build_account(self) -> Any:
         try:
@@ -422,6 +426,10 @@ def _looks_like_email(value: str) -> bool:
     return re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", value) is not None
 
 
+def _normalize_email(value: Any) -> str:
+    return str(value or "").strip().casefold()
+
+
 def _resolution_status(match_count: int) -> str:
     if match_count == 0:
         return "not_found"
@@ -430,9 +438,10 @@ def _resolution_status(match_count: int) -> str:
     return "ambiguous"
 
 
-def _calendar_event_to_dict(item: Any) -> dict[str, Any]:
+def _calendar_event_to_dict(item: Any, *, primary_smtp_address: str = "") -> dict[str, Any]:
     recurrence = getattr(item, "recurrence", None)
     event_type = getattr(item, "type", "")
+    organizer = _mailbox_to_dict(getattr(item, "organizer", None))
     event = {
         "id": str(getattr(item, "id", "") or ""),
         "changekey": str(getattr(item, "changekey", "") or ""),
@@ -442,7 +451,7 @@ def _calendar_event_to_dict(item: Any) -> dict[str, Any]:
         "end": _event_datetime_value(getattr(item, "end", "")),
         "location": str(getattr(item, "location", "") or ""),
         "body": str(getattr(item, "body", "") or ""),
-        "organizer": _mailbox_to_dict(getattr(item, "organizer", None)),
+        "organizer": organizer,
         "required_attendees": [_mailbox_to_dict(attendee) for attendee in getattr(item, "required_attendees", []) or []],
         "resources": [_mailbox_to_dict(resource) for resource in getattr(item, "resources", []) or []],
         "is_meeting": bool(getattr(item, "is_meeting", False)),
@@ -451,8 +460,11 @@ def _calendar_event_to_dict(item: Any) -> dict[str, Any]:
         "recurrence": str(recurrence or ""),
         "type": str(event_type or ""),
     }
-    if hasattr(item, "is_organizer"):
-        event["is_organizer"] = bool(getattr(item, "is_organizer"))
+    is_organizer = getattr(item, "is_organizer", None)
+    if is_organizer is not None:
+        event["is_organizer"] = bool(is_organizer)
+    elif primary_smtp_address:
+        event["is_organizer"] = _normalize_email(organizer["email"]) == _normalize_email(primary_smtp_address)
     return event
 
 

@@ -83,6 +83,7 @@ class FakeProtocol:
 class FakeAccount:
     def __init__(self) -> None:
         self.protocol = FakeProtocol()
+        self.primary_smtp_address = "organizer@example.com"
 
 
 class FakeCalendarView:
@@ -451,6 +452,42 @@ class EwsClientResolveTests(unittest.TestCase):
         self.assertEqual(result["rooms"][0]["response_status"], "tentative")
         self.assertEqual(result["rooms"][1]["email"], "room2@example.com")
         self.assertEqual(result["rooms"][1]["response_status"], "unknown")
+
+    def test_verify_meeting_derives_organizer_status_from_primary_smtp_address(self) -> None:
+        item = FakeMeetingItem()
+        del item.is_organizer
+        item.organizer.email_address = " ORGANIZER@EXAMPLE.COM "
+        client = EwsClient(
+            EwsConfig(
+                endpoint="https://ews.example.com/EWS/Exchange.asmx",
+                email="organizer@example.com",
+                username="organizer",
+                password="secret",
+            )
+        )
+        client._account = FakeCalendarAccount([item])
+
+        result = client.verify_meeting("event-1")
+
+        self.assertIs(result["organizer_item"]["is_organizer"], True)
+
+    def test_verify_meeting_rejects_non_matching_organizer_email(self) -> None:
+        item = FakeMeetingItem()
+        del item.is_organizer
+        item.organizer.email_address = "other.organizer@example.com"
+        client = EwsClient(
+            EwsConfig(
+                endpoint="https://ews.example.com/EWS/Exchange.asmx",
+                email="organizer@example.com",
+                username="organizer",
+                password="secret",
+            )
+        )
+        client._account = FakeCalendarAccount([item])
+
+        result = client.verify_meeting("event-1")
+
+        self.assertIs(result["organizer_item"]["is_organizer"], False)
 
     def test_verify_meeting_can_use_exact_changekey(self) -> None:
         item = FakeMeetingItem()

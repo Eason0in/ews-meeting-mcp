@@ -1582,7 +1582,10 @@ class AgentToolTests(unittest.TestCase):
 
         self.assertEqual(raised.exception.error_code, "not_meeting_organizer")
         self.assertEqual(client.cancelled_events, [])
-        self.assertEqual(client.cancelled_events, [])
+        self.assertIn(
+            "Only meetings where organizer status is explicitly confirmed can be cancelled by this tool.",
+            preview["warnings"],
+        )
 
 
 if __name__ == "__main__":
